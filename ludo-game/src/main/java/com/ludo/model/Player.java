@@ -7,12 +7,23 @@ import com.ludo.util.Constants;
  */
 public class Player {
 
+    public enum PlayerType {
+        HUMAN,
+        EASY_AI,
+        HARD_AI
+    }
+
     private final int colorIndex;
     private final String name;
     private final Piece[] pieces;
     private boolean finished;
+    private PlayerType playerType;
 
     public Player(int colorIndex) {
+        this(colorIndex, PlayerType.HUMAN);
+    }
+
+    public Player(int colorIndex, PlayerType playerType) {
         this.colorIndex = colorIndex;
         this.name = Constants.COLOR_NAMES[colorIndex];
         this.pieces = new Piece[4];
@@ -20,6 +31,7 @@ public class Player {
             pieces[i] = new Piece(colorIndex, i);
         }
         this.finished = false;
+        this.playerType = playerType;
     }
 
     public int getColorIndex() { return colorIndex; }
@@ -27,6 +39,11 @@ public class Player {
     public Piece[] getPieces() { return pieces; }
     public Piece getPiece(int index) { return pieces[index]; }
     public boolean isFinished() { return finished; }
+    public PlayerType getPlayerType() { return playerType; }
+    public void setPlayerType(PlayerType playerType) { this.playerType = playerType; }
+    public boolean isAI() { return playerType != PlayerType.HUMAN; }
+    public boolean isEasyAI() { return playerType == PlayerType.EASY_AI; }
+    public boolean isHardAI() { return playerType == PlayerType.HARD_AI; }
 
     /**
      * 检查是否所有棋子都到达终点

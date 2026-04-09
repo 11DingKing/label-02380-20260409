@@ -297,6 +297,11 @@ public class BoardPanel extends JPanel {
                 String num = String.valueOf(piece.getPieceIndex() + 1);
                 g2.drawString(num, cx - fm.stringWidth(num) / 2, cy + fm.getAscent() / 2 - 1);
 
+                // AI标记（机器人图标）
+                if (player.isAI()) {
+                    drawAIIcon(g2, cx, cy, r, player);
+                }
+
                 // 可移动高亮
                 if (isMovable) {
                     g2.setColor(isHovered ? new Color(255, 255, 0, 160) : new Color(255, 255, 0, 80));
@@ -305,6 +310,40 @@ public class BoardPanel extends JPanel {
                 }
             }
         }
+    }
+
+    /**
+     * 绘制AI标记（机器人图标）
+     */
+    private void drawAIIcon(Graphics2D g2, int cx, int cy, int r, Player player) {
+        int iconSize = 10;
+        int iconX = cx + r - 2;
+        int iconY = cy - r + 2;
+
+        // 简单AI：蓝色机器人
+        // 困难AI：红色机器人
+        Color iconColor;
+        if (player.isEasyAI()) {
+            iconColor = new Color(0x3498DB);
+        } else {
+            iconColor = new Color(0xE74C3C);
+        }
+
+        // 绘制机器人头部（圆形）
+        g2.setColor(iconColor);
+        g2.fill(new Ellipse2D.Float(iconX - iconSize / 2f, iconY - iconSize / 2f, iconSize, iconSize));
+
+        // 绘制机器人眼睛
+        g2.setColor(Color.WHITE);
+        int eyeSize = 3;
+        int eyeY = iconY - 1;
+        g2.fill(new Ellipse2D.Float(iconX - 3, eyeY - eyeSize / 2f, eyeSize, eyeSize));
+        g2.fill(new Ellipse2D.Float(iconX + 1, eyeY - eyeSize / 2f, eyeSize, eyeSize));
+
+        // 绘制边框
+        g2.setColor(new Color(0, 0, 0, 80));
+        g2.setStroke(new BasicStroke(1f));
+        g2.draw(new Ellipse2D.Float(iconX - iconSize / 2f, iconY - iconSize / 2f, iconSize, iconSize));
     }
 
     /**

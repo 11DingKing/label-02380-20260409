@@ -8,16 +8,23 @@ import javax.swing.border.EmptyBorder;
 import java.awt.*;
 
 /**
- * 右侧控制面板：骰子、玩家信息、日志
+ * 右侧控制面板：骰子、玩家信息、日志、速度控制
  */
 public class ControlPanel extends JPanel {
+
+    public interface SpeedChangeListener {
+        void onSpeedChanged(double speed);
+    }
 
     private final DicePanel dicePanel;
     private final JPanel playerInfoPanel;
     private final JTextArea logArea;
     private final JLabel turnLabel;
     private final JLabel[] playerLabels;
+    private final JSlider speedSlider;
+    private final JLabel speedLabel;
     private int playerCount;
+    private SpeedChangeListener speedChangeListener;
 
     public ControlPanel() {
         setPreferredSize(new Dimension(Constants.CONTROL_WIDTH, Constants.WINDOW_HEIGHT));
@@ -29,7 +36,7 @@ public class ControlPanel extends JPanel {
         turnLabel = new JLabel("飞行棋", SwingConstants.CENTER);
         turnLabel.setFont(new Font("SansSerif", Font.BOLD, 20));
         turnLabel.setForeground(new Color(0x2C3E50));
-        turnLabel.setBorder(new EmptyBorder(0, 0, 12, 0));
+        turnLabel.setBorder(new EmptyBorder(0, 0, 8, 0));
         add(turnLabel, BorderLayout.NORTH);
 
         // 中部面板
@@ -42,7 +49,44 @@ public class ControlPanel extends JPanel {
         dicePanel.setMaximumSize(new Dimension(260, 200));
         dicePanel.setAlignmentX(Component.CENTER_ALIGNMENT);
         centerPanel.add(dicePanel);
-        centerPanel.add(Box.createVerticalStrut(16));
+        centerPanel.add(Box.createVerticalStrut(12));
+
+        // 速度控制区域
+        JPanel speedPanel = new JPanel();
+        speedPanel.setLayout(new BorderLayout(5, 0));
+        speedPanel.setOpaque(false);
+        speedPanel.setMaximumSize(new Dimension(260, 50));
+        speedPanel.setAlignmentX(Component.CENTER_ALIGNMENT);
+
+        JLabel speedTitle = new JLabel("速度:");
+        speedTitle.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        speedTitle.setForeground(new Color(0x666666));
+        speedPanel.add(speedTitle, BorderLayout.WEST);
+
+        speedSlider = new JSlider(JSlider.HORIZONTAL, 50, 300, 100);
+        speedSlider.setOpaque(false);
+        speedSlider.setMajorTickSpacing(50);
+        speedSlider.setMinorTickSpacing(25);
+        speedSlider.setPaintTicks(true);
+        speedSlider.setPaintLabels(false);
+        speedSlider.addChangeListener(e -> {
+            int value = speedSlider.getValue();
+            double speed = value / 100.0;
+            updateSpeedLabel(speed);
+            if (speedChangeListener != null) {
+                speedChangeListener.onSpeedChanged(speed);
+            }
+        });
+        speedPanel.add(speedSlider, BorderLayout.CENTER);
+
+        speedLabel = new JLabel("1.0x");
+        speedLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+        speedLabel.setForeground(new Color(0x2C3E50));
+        speedLabel.setPreferredSize(new Dimension(40, 20));
+        speedPanel.add(speedLabel, BorderLayout.EAST);
+
+        centerPanel.add(speedPanel);
+        centerPanel.add(Box.createVerticalStrut(12));
 
         // 玩家信息区域
         playerInfoPanel = new JPanel();
@@ -78,7 +122,7 @@ public class ControlPanel extends JPanel {
         logArea.setBorder(new EmptyBorder(8, 8, 8, 8));
 
         JScrollPane scrollPane = new JScrollPane(logArea);
-        scrollPane.setPreferredSize(new Dimension(260, 180));
+        scrollPane.setPreferredSize(new Dimension(260, 160));
         scrollPane.setBorder(BorderFactory.createTitledBorder(
                 BorderFactory.createLineBorder(new Color(0xDDDDDD)),
                 "游戏日志",
@@ -88,6 +132,14 @@ public class ControlPanel extends JPanel {
                 new Color(0x666666)
         ));
         add(scrollPane, BorderLayout.SOUTH);
+    }
+
+    private void updateSpeedLabel(double speed) {
+        speedLabel.setText(String.format("%.1fx", speed));
+    }
+
+    public void setSpeedChangeListener(SpeedChangeListener listener) {
+        this.speedChangeListener = listener;
     }
 
     public DicePanel getDicePanel() { return dicePanel; }
@@ -105,12 +157,20 @@ public class ControlPanel extends JPanel {
             Color color = Constants.PLAYER_COLORS[i];
             String name = Constants.COLOR_NAMES[i];
             int finished = 0;
+            String aiType = "";
+
             if (players != null) {
-                for (var p : players[i].getPieces()) {
+                Player player = players[i];
+                for (var p : player.getPieces()) {
                     if (p.getState() == com.ludo.model.Piece.State.FINISHED) finished++;
                 }
+                if (player.isEasyAI()) {
+                    aiType = " (简单AI)";
+                } else if (player.isHardAI()) {
+                    aiType = " (困难AI)";
+                }
             }
-            String text = String.format("  ● %s  [%d/4 完成]", name, finished);
+            String text = String.format("  ● %s%s  [%d/4 完成]", name, aiType, finished);
             playerLabels[i].setText(text);
             playerLabels[i].setForeground(color);
 

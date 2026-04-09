@@ -1,7 +1,9 @@
 package com.ludo.ui;
 
+import com.ludo.ai.AIController;
 import com.ludo.engine.GameEngine;
 import com.ludo.model.Piece;
+import com.ludo.model.Player;
 import com.ludo.util.Constants;
 
 import javax.swing.*;
@@ -17,12 +19,17 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
     private GameEngine engine;
     private BoardPanel boardPanel;
     private ControlPanel controlPanel;
+    private AIController aiController;
+    private boolean aiTurnInProgress = false;
+    private double gameSpeed = 1.0;
 
     public GameFrame() {
         setTitle("飞行棋 - Ludo Game");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setResizable(false);
         setBackground(Constants.BG_COLOR);
+
+        aiController = new AIController();
 
         initUI();
         pack();
@@ -39,6 +46,9 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
 
         controlPanel = new ControlPanel();
         controlPanel.getDicePanel().addRollListener(e -> onRollClicked());
+        controlPanel.setSpeedChangeListener(speed -> {
+            gameSpeed = speed;
+        });
         root.add(controlPanel, BorderLayout.EAST);
 
         setContentPane(root);
@@ -48,7 +58,10 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
      * 启动新游戏
      */
     public void startNewGame() {
-        int playerCount = StartDialog.showDialog(this);
+        StartDialog.StartDialogResult result = StartDialog.showDialog(this);
+        int playerCount = result.playerCount;
+        Player.PlayerType[] playerTypes = result.playerTypes;
+
         if (playerCount < 2) {
             int choice = JOptionPane.showOptionDialog(this,
                     "未选择玩家数量，是否重新选择？",
@@ -66,7 +79,12 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
             return;
         }
 
-        engine = new GameEngine(playerCount);
+        if (playerTypes != null) {
+            engine = new GameEngine(playerTypes);
+        } else {
+            engine = new GameEngine(playerCount);
+        }
+
         engine.setListener(this);
         boardPanel.setEngine(engine);
         boardPanel.setMovablePieces(Collections.emptyList());
@@ -75,13 +93,21 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
         controlPanel.appendLog("游戏开始！" + playerCount + "人对战");
 
         updateTurnDisplay();
-        controlPanel.getDicePanel().setRollEnabled(true);
         controlPanel.getDicePanel().setDiceValue(0);
         boardPanel.repaint();
+
+        // 检查是否是AI先手
+        checkAndStartAITurn();
     }
 
     private void onRollClicked() {
-        if (engine == null || engine.isRolled() || engine.isGameOver()) return;
+        if (engine == null || engine.isRolled() || engine.isGameOver() || aiTurnInProgress) return;
+
+        // 检查当前玩家是否是AI
+        Player currentPlayer = engine.getPlayers()[engine.getCurrentPlayerIndex()];
+        if (currentPlayer.isAI()) {
+            return;
+        }
 
         controlPanel.getDicePanel().setRollEnabled(false);
         int value = engine.rollDice();
@@ -106,7 +132,14 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
     }
 
     private void onPieceSelected(Piece piece) {
-        if (engine == null || !engine.isRolled()) return;
+        if (engine == null || !engine.isRolled() || aiTurnInProgress) return;
+
+        // 检查当前玩家是否是AI
+        Player currentPlayer = engine.getPlayers()[engine.getCurrentPlayerIndex()];
+        if (currentPlayer.isAI()) {
+            return;
+        }
+
         boolean moved = engine.movePiece(piece);
         if (moved) {
             updateAfterTurn();
@@ -138,16 +171,149 @@ public class GameFrame extends JFrame implements GameEngine.GameListener {
             }
         } else {
             updateTurnDisplay();
-            controlPanel.getDicePanel().setRollEnabled(true);
+            checkAndStartAITurn();
         }
     }
 
     private void updateTurnDisplay() {
         int idx = engine.getCurrentPlayerIndex();
+        Player player = engine.getPlayers()[idx];
         Color color = Constants.PLAYER_COLORS[idx];
-        controlPanel.setTurnText("🎯 " + Constants.COLOR_NAMES[idx] + " 的回合", color);
+
+        String typeText = "";
+        if (player.isEasyAI()) {
+            typeText = " (简单AI)";
+        } else if (player.isHardAI()) {
+            typeText = " (困难AI)";
+        }
+
+        controlPanel.setTurnText("🎯 " + Constants.COLOR_NAMES[idx] + typeText + " 的回合", color);
         controlPanel.getDicePanel().setCurrentPlayerColor(idx);
         controlPanel.updatePlayerInfo(engine.getPlayers(), idx);
+
+        // 只有人类玩家才能点击掷骰子按钮
+        if (!player.isAI() && !aiTurnInProgress) {
+            controlPanel.getDicePanel().setRollEnabled(true);
+        } else {
+            controlPanel.getDicePanel().setRollEnabled(false);
+        }
+    }
+
+    /**
+     * 检查并开始AI回合
+     */
+    private void checkAndStartAITurn() {
+        if (engine == null || engine.isGameOver()) return;
+
+        Player currentPlayer = engine.getPlayers()[engine.getCurrentPlayerIndex()];
+        if (currentPlayer.isAI() && !aiTurnInProgress) {
+            aiTurnInProgress = true;
+            controlPanel.getDicePanel().setRollEnabled(false);
+            boardPanel.setMovablePieces(Collections.emptyList());
+
+            // 延迟一点开始AI回合，让UI有时间更新
+            Timer startTimer = new Timer((int) (300 / gameSpeed), e -> {
+                ((Timer) e.getSource()).stop();
+                executeAITurn();
+            });
+            startTimer.setRepeats(false);
+            startTimer.start();
+        }
+    }
+
+    /**
+     * 执行AI回合
+     */
+    private void executeAITurn() {
+        if (engine == null || engine.isGameOver() || !aiTurnInProgress) return;
+
+        Player currentPlayer = engine.getPlayers()[engine.getCurrentPlayerIndex()];
+        if (!currentPlayer.isAI()) {
+            aiTurnInProgress = false;
+            return;
+        }
+
+        // 掷骰子
+        int diceValue = engine.rollDice();
+        if (diceValue <= 0) {
+            aiTurnInProgress = false;
+            updateAfterTurn();
+            return;
+        }
+
+        // 播放掷骰子动画
+        controlPanel.getDicePanel().playRollAnimation(diceValue, () -> {
+            // 等待800ms（根据速度调整）后再移动
+            Timer waitTimer = new Timer((int) (800 / gameSpeed), e1 -> {
+                ((Timer) e1.getSource()).stop();
+                executeAIMove(currentPlayer);
+            });
+            waitTimer.setRepeats(false);
+            waitTimer.start();
+        });
+    }
+
+    /**
+     * 执行AI移动
+     */
+    private void executeAIMove(Player currentPlayer) {
+        if (engine == null || engine.isGameOver()) {
+            aiTurnInProgress = false;
+            return;
+        }
+
+        List<Piece> movable = engine.getMovablePieces();
+        if (movable.isEmpty()) {
+            // 无可移动棋子，已在engine中处理了跳过
+            finishAITurn();
+            return;
+        }
+
+        // AI选择棋子
+        Piece selected = aiController.selectPiece(
+                currentPlayer,
+                movable,
+                engine.getPlayers(),
+                engine.getDiceValue()
+        );
+
+        if (selected == null) {
+            selected = movable.get(0);
+        }
+
+        // 移动棋子
+        boolean extraTurn = (engine.getDiceValue() == 6);
+        engine.movePiece(selected);
+
+        // 等待500ms（根据速度调整）后处理下一回合
+        Timer waitTimer = new Timer((int) (500 / gameSpeed), e -> {
+            ((Timer) e.getSource()).stop();
+
+            if (engine.isGameOver()) {
+                aiTurnInProgress = false;
+                updateAfterTurn();
+                return;
+            }
+
+            // 检查是否有额外回合（掷到6）
+            if (extraTurn) {
+                // 继续AI回合
+                executeAITurn();
+            } else {
+                // 检查下一个玩家是否也是AI
+                finishAITurn();
+            }
+        });
+        waitTimer.setRepeats(false);
+        waitTimer.start();
+    }
+
+    /**
+     * 完成AI回合
+     */
+    private void finishAITurn() {
+        aiTurnInProgress = false;
+        updateAfterTurn();
     }
 
     // === GameListener 回调 ===

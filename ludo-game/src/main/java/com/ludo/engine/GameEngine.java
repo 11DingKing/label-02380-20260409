@@ -54,6 +54,26 @@ public class GameEngine {
         LOG.info("游戏引擎初始化完成，玩家数: " + playerCount);
     }
 
+    /**
+     * 使用玩家类型数组创建游戏引擎
+     * @param playerTypes 每个玩家的类型数组
+     */
+    public GameEngine(Player.PlayerType[] playerTypes) {
+        if (playerTypes == null || playerTypes.length < 2 || playerTypes.length > 4) {
+            throw new IllegalArgumentException("玩家数量必须在2-4之间");
+        }
+        this.playerCount = playerTypes.length;
+        this.players = new Player[playerCount];
+        for (int i = 0; i < playerCount; i++) {
+            players[i] = new Player(i, playerTypes[i]);
+        }
+        this.dice = new Dice();
+        this.currentPlayerIndex = 0;
+        this.rolled = false;
+        this.gameOver = false;
+        LOG.info("游戏引擎初始化完成，玩家数: " + playerCount);
+    }
+
     public void setListener(GameListener listener) { this.listener = listener; }
     public Player[] getPlayers() { return players; }
     public int getPlayerCount() { return playerCount; }
